@@ -1,0 +1,8 @@
+flask
+flask-cors
+AWSIoTPythonSDK
+adafruit-circuitpython-dht
+adafruit-blinka
+RPi.GPIO
+opencv-python
+numpy

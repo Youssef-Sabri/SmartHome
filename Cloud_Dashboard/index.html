@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Security: Simplified for Prototype (CORS handled by local servers) -->
+    <title>Smart Home Cloud Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        :root {
+            --primary: #4361ee;
+            --success: #06d6a0;
+            --danger: #ef476f;
+            --warning: #ffd166;
+            --bg-color: #f8f9fa;
+            --card-bg: #ffffff;
+            --text-main: #2b2d42;
+            --text-second: #8d99ae;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding: 40px;
+        }
+
+        .header {
+            margin-bottom: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .header h1 {
+            font-weight: 700;
+            font-size: 28px;
+            margin: 0;
+            color: var(--text-main);
+        }
+
+        .live-indicator {
+            display: flex;
+            align-items: center;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-second);
+        }
+
+        .live-indicator.connected {
+            color: var(--success);
+        }
+
+        .live-dot {
+            width: 10px;
+            height: 10px;
+            background: var(--text-second);
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        .live-indicator.connected .live-dot {
+            background: var(--success);
+            animation: pulse 2s infinite;
+        }
+
+        .grid-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        @media (max-width: 1000px) {
+            .grid-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 24px;
+            padding: 32px;
+            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.04);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .card-title {
+            font-size: 20px;
+            font-weight: 600;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-panel {
+            background: #f8f9fa;
+            border-radius: 16px;
+            padding: 20px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .status-icon-box {
+            width: 60px;
+            height: 60px;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: white;
+            transition: all 0.3s ease;
+        }
+
+        .config-locked {
+            background: var(--success);
+            box-shadow: 0 4px 12px rgba(6, 214, 160, 0.3);
+        }
+
+        .config-open {
+            background: var(--danger);
+            box-shadow: 0 4px 12px rgba(239, 71, 111, 0.3);
+        }
+
+        .config-motion {
+            background: var(--warning);
+            box-shadow: 0 4px 12px rgba(255, 209, 102, 0.3);
+        }
+
+        .status-details h3 {
+            margin: 0 0 5px 0;
+            font-size: 18px;
+        }
+
+        .status-details p {
+            margin: 0;
+            color: var(--text-second);
+            font-size: 14px;
+        }
+
+        .metrics-row {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .metric-card {
+            flex: 1;
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 16px;
+        }
+
+        .metric-val {
+            font-size: 32px;
+            font-weight: 700;
+            color: var(--text-main);
+            line-height: 1;
+            margin-bottom: 5px;
+        }
+
+        .metric-lbl {
+            font-size: 13px;
+            color: var(--text-second);
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 1;
+                box-shadow: 0 0 0 0 rgba(6, 214, 160, 0.7);
+            }
+
+            70% {
+                opacity: 1;
+                box-shadow: 0 0 0 10px rgba(6, 214, 160, 0);
+            }
+
+            100% {
+                opacity: 1;
+                box-shadow: 0 0 0 0 rgba(6, 214, 160, 0);
+            }
+        }
+
+        .history-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .history-table thead tr {
+            border-bottom: 2px solid #f1f3f5;
+            color: var(--text-second);
+            font-size: 13px;
+            text-transform: uppercase;
+        }
+
+        .history-table th {
+            padding: 12px;
+            text-align: left;
+        }
+
+        .history-table tbody {
+            color: var(--text-main);
+            font-size: 15px;
+        }
+
+        .history-table tbody tr {
+            border-bottom: 1px solid #f8f9fa;
+        }
+
+        .history-table tbody td {
+            padding: 12px;
+        }
+
+        .connection-status {
+            padding: 8px 16px;
+            border-radius: 8px;
+            background: #f1f3f5;
+            color: var(--text-second);
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        /* Video Styles */
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            padding-top: 56.25%;
+            background: #000;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            /* Hardware Acceleration Hints */
+            transform: translateZ(0);
+            will-change: transform;
+        }
+
+        /* Modal Styles */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(5px);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-box {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            width: 400px;
+            text-align: center;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            position: relative;
+        }
+
+        .modal-title {
+            font-size: 20px;
+            font-weight: 700;
+            margin-bottom: 20px;
+        }
+
+        .preview-box {
+            width: 100%;
+            height: 225px;
+            background: #f1f3f5;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 2px dashed #ccc;
+        }
+
+        .preview-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            font-family: inherit;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        .btn {
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-family: inherit;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+        }
+
+        .btn-secondary {
+            background: #e9ecef;
+            color: var(--text-main);
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Registration Modal -->
+    <div id="reg-modal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-title">New User Registration</div>
+
+            <div class="preview-box">
+                <img id="snapshot-preview" alt="Snapshot">
+                <div id="preview-placeholder" style="color: #999; font-size: 13px;">
+                    <i class="fas fa-camera" style="font-size: 24px; margin-bottom: 8px; display: block;"></i>
+                    Click "Capture" to take photo
+                </div>
+            </div>
+
+            <div class="input-group">
+                <input type="text" id="reg-name" placeholder="Enter Full Name (e.g. Sarah Jones)">
+            </div>
+
+            <div class="btn-row" id="scan-btns">
+                <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="captureSnapshot()"><i class="fas fa-camera"></i>
+                    Capture</button>
+            </div>
+
+            <div class="btn-row" id="save-btns" style="display: none;">
+                <button class="btn btn-secondary" onclick="resetCapture()">Retake</button>
+                <button class="btn btn-primary" onclick="confirmRegistration()">Save User</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="header">
+        <h1><i class="fas fa-home"></i> Smart Home Cloud Dashboard</h1>
+        <div class="live-indicator" id="connection-status">
+            <div class="live-dot"></div>
+            CONNECTING...
+        </div>
+    </div>
+
+    <div class="grid-container">
+
+        <!-- Left Column: Security -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title"><i class="fas fa-video"></i> Live Security Feed</div>
+                <div
+                    style="font-size: 12px; color: var(--text-second); background: #f1f3f5; padding: 4px 10px; border-radius: 20px;">
+                    CAM-01
+                </div>
+                <button onclick="openModal()"
+                    style="margin-left: auto; background: var(--primary); color: white; border: none; padding: 6px 12px; border-radius: 8px; font-family: inherit; font-weight: 600; cursor: pointer; font-size: 13px;">
+                    <i class="fas fa-user-plus"></i> Add Person
+                </button>
+            </div>
+
+            <div class="video-wrapper">
+                <!-- Placeholder for Cloud Mode -->
+                <!-- Cloud Mode: Using Local Stream Relay -->
+                <img id="live-video" src=""
+                    onerror="this.style.display='none'; document.getElementById('cam-placeholder').style.display='flex';"
+                    onload="document.getElementById('cam-placeholder').style.display='none';"
+                    style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 12px; z-index: 10;">
+
+                <div id="cam-placeholder"
+                    style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #1a1a1a; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #666; z-index: 5;">
+                    <i class="fas fa-video-slash" style="font-size: 40px; margin-bottom: 10px;"></i>
+                    <span>Stream Offline</span>
+                </div>
+
+                <div
+                    style="position: absolute; top: 15px; right: 15px; background: rgba(0,0,0,0.6); color: white; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 600;">
+                    LIVE
+                </div>
+            </div>
+
+            <div class="status-panel">
+                <div id="status-icon" class="status-icon-box config-locked">
+                    <i class="fas fa-lock"></i>
+                </div>
+                <div class="status-details">
+                    <h3 id="status-text">System Secured</h3>
+                    <p id="door-event-log">Monitoring all sensors...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column Group -->
+        <div style="display: flex; flex-direction: column; gap: 30px;">
+
+
+
+            <!-- Light Control -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title"><i class="fas fa-lightbulb"></i> Smart Light</div>
+                    <div id="light-badge"
+                        style="font-size: 12px; color: white; background: #ccc; padding: 4px 10px; border-radius: 20px;">
+                        OFF
+                    </div>
+                </div>
+
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <div style="display: flex; align-items: center; gap: 20px;">
+                        <div id="light-icon" class="status-icon-box" style="background: #f1f3f5; color: #adb5bd;">
+                            <i class="fas fa-lightbulb"></i>
+                        </div>
+                        <div>
+                            <h3 id="light-status" style="margin: 0; font-size: 18px;">Light is OFF</h3>
+                            <p style="margin: 0; color: var(--text-second); font-size: 14px;">Remote Control</p>
+                        </div>
+                    </div>
+
+                    <button id="btn-toggle-light" onclick="toggleLight()" class="btn"
+                        style="background: #e9ecef; color: var(--text-main); min-width: 100px;">
+                        TURN ON
+                    </button>
+                </div>
+            </div>
+
+            <!-- Environment Monitor -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title"><i class="fas fa-thermometer-half"></i> Environment</div>
+                    <div style="font-size: 12px; color: var(--text-second);">Real-time</div>
+                </div>
+
+                <div class="metrics-row">
+                    <div class="metric-card">
+                        <div class="metric-val" id="temp-val">--°C</div>
+                        <div class="metric-lbl">Indoor Temp</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-val" id="hum-val">--%</div>
+                        <div class="metric-lbl">Humidity</div>
+                    </div>
+                </div>
+
+                <div style="flex-grow: 1; position: relative; min-height: 200px;">
+                    <canvas id="climateChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Motion Sensor -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title"><i class="fas fa-walking"></i> Motion Sensor</div>
+                    <div id="motion-badge"
+                        style="font-size: 12px; color: white; background: #ccc; padding: 4px 10px; border-radius: 20px;">
+                        NO MOTION</div>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 20px;">
+                    <div id="motion-icon" class="status-icon-box" style="background: #f1f3f5; color: #adb5bd;">
+                        <i class="fas fa-male"></i>
+                    </div>
+                    <div>
+                        <h3 id="motion-status" style="margin: 0; font-size: 18px;">Area Clear</h3>
+                        <p style="margin: 0; color: var(--text-second); font-size: 14px;">Last: <span
+                                id="motion-last">Checking...</span></p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Event History -->
+        <div class="card" style="grid-column: 1 / -1;">
+            <div class="card-header">
+                <div class="card-title"><i class="fas fa-history"></i> Event History</div>
+            </div>
+
+            <table class="history-table">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Type</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+                <tbody id="history-body">
+                    <tr>
+                        <td colspan="3" style="padding: 20px; text-align: center; color: var(--text-second);">No
+                            events recorded yet...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+
+    <script src="https://sdk.amazonaws.com/js/aws-sdk-2.1001.0.min.js"></script>
+    <script src="./aws-iot-sdk-browser-bundle-min.js"></script>
+    <script src="./aws-configuration.js"></script>
+    <script src="./video-config.js"></script>
+    <script src="./index.js"></script>
+
+</body>
+
+</html>
